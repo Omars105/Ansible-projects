@@ -1,0 +1,14 @@
+---
+- name: Configure  nginx web servers
+  hosts: webservers
+  become: yes
+  tasks:
+    - name: remove nginx server
+      yum:
+        name: nginx
+        state: absent
+    - name: stop nginx server
+      service:
+        name: nginx
+        state: stopped
+    
