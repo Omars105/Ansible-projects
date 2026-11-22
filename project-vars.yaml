@@ -1,0 +1,4 @@
+version: 1.0.0
+location: /home/omar/Ansible_repo/node-app
+name: nodejs-1
+user_home_dir: /home/{{name}}

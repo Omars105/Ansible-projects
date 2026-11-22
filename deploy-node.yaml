@@ -1,0 +1,59 @@
+---
+- name: install node and npm
+  hosts: 16.16.123.54
+  become: yes
+  tasks:
+    - name: Update yum repo and cache
+      yum:
+        update_cache: yes
+    - name: Install nodejs and npm
+      yum:
+        name:
+          - nodejs
+          - npm
+        state: present
+
+- name: Create new linux user for node app
+  hosts: 16.16.123.54
+  become: yes
+  vars_files:
+   project-vars.yaml    
+  tasks:
+  - name: Create linux user
+    user:
+        name: "{{name}}"
+        comment: by omar saad
+        group: wheel
+    register: user_creation_result
+  - debug: msg={{user_creation_result}}
+
+
+
+
+
+- name: Deploy nodejs app
+  hosts: 16.16.123.54
+  become: yes
+  vars_files:
+   project-vars.yaml    
+  become_user: "{{name}}"
+  tasks:
+    - name: Unpack the nodejs file
+      unarchive:
+        src: "{{location}}/nodejs-app-{{version}}.tgz"
+        dest: "{{user_home_dir}}"
+      register: user_creation_result       # ← same indentation as "unarchive:"
+    - debug: msg={{user_creation_result}}   # ← separate task 
+    - name: install dependices
+      npm: 
+        path: "{{user_home_dir}}/package"
+    - name: Start the application
+      command: 
+        chdir : "{{user_home_dir}}/package/app"
+        cmd : node server
+      async: 1000
+      poll: 0
+    - name: Ensure app is runing
+      shell: ps aux | grep node
+      register: app_status
+    - debug: msg={{app_status.stdout_lines}}
