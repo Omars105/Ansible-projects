@@ -1,0 +1,106 @@
+---
+- name: install java and net-tools
+  hosts: nexus_server
+  become: yes
+  tasks:
+  - name: Update yum repo and cache
+    yum:
+      update_cache: yes
+  - name: Install Java 8 
+    yum:
+      name: java-1.8.0-openjdk
+      state: present
+  - name: Install net-tools
+    yum:
+      name: net-tools
+      state: present
+
+- name: Download and unpack Nexus Installer
+  hosts: nexus_server
+  become: yes 
+  tasks:
+    - name: Check if nexus folder is exists 
+      stat:
+        path: /opt/nexus
+      register: stat_result 
+    - name: Download Nexus
+      get_url:
+        url: https://download.sonatype.com/nexus/3/nexus-3.98.3-01-linux-x86_64.tar.gz
+        dest: /opt/nexus-3.98.3-01-linux-x86_64.tar.gz
+      register: download_result
+    - name: Untar nexus Installer
+      unarchive:
+        src: "{{download_result.dest}}"
+        dest: /opt/
+        remote_src: yes
+      when: not stat_result.stat.exists
+    - name: Find nexus folder
+      find:
+         paths: /opt
+         pattern: "nexus-*"
+         file_type: directory
+      register: find_result
+    - name: Rename nexus folder 
+      shell: mv {{find_result.files[0].path}} /opt/nexus
+      when: not stat_result.stat.exists
+
+- name: Create nexus user to own nexus folder
+  hosts: nexus_server
+  become: yes
+  tasks:
+    - name: Ensure group nexus exists
+      group:
+        name: nexus
+        state: present
+    - name: Create nexus user
+      user:
+        name: nexus
+        group: nexus
+    - name: Make nexus user owner for its folders
+      file:
+        path: /opt/nexus
+        state: directory
+        owner: nexus
+        group: nexus
+        recurse: yes
+    - name: Make sonatype-work user owner for its folders
+      file:
+        path: /opt/sonatype-work
+        state: directory
+        owner: nexus
+        group: nexus
+        recurse: yes
+
+
+- name: Start nexus as nexus user
+  hosts: nexus_server
+  become: True
+  become_user: nexus
+  tasks:
+   - name: Set run_as_user nexus
+     blockinfile:
+        path: /opt/nexus/bin/nexus.rc
+        create: yes
+        block: |
+          run_as_user="nexus"
+   - name: Start nexus
+     command: /opt/nexus/bin/nexus start
+
+
+- name: Verify nexus runing
+  hosts: nexus_server
+  tasks:
+    - name: Check with ps
+      shell: ps aux | grep nexus
+      register: app_status
+    - debug:
+        msg: "{{ app_status.stdout_lines }}"
+    - name: Wait one minute
+      pause:
+        minutes: 1
+    - name: Check with netstat
+      shell: netstat -plnt
+      register: app_status
+    - debug:
+        msg: "{{ app_status.stdout_lines }}"
+    
