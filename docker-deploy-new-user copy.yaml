@@ -1,0 +1,65 @@
+---
+- name: Install Docker
+  hosts: Docker_server
+  become: yes
+  tasks:
+    - name: install Docker
+      yum:
+        name: docker
+        update_cache: yes
+        state: present
+    - name: start docker daemon
+      systemd:
+        name: docker
+        state: started
+        enabled: yes
+
+
+- name: Create New linux user
+  hosts: Docker_server
+  become: yes
+  tasks:
+    - name: Create linux user
+      user:
+        name: omar
+        groups: adm,docker
+
+
+- name: Install Docker-compose
+  hosts: Docker_server
+  become: yes
+  become_user: omar
+  tasks:
+    - name: create docker-compose dir
+      file:
+        path: ~/.docker/cli-plugins
+        state: directory
+    - name: get Arch-type
+      shell: uname -m
+      register: remote_arch
+    - name: Install docker-compose
+      get_url:
+        url: "https://github.com/docker/compose/releases/latest/download/docker-compose-linux-{{remote_arch.stdout}}"
+        dest: ~/.docker/cli-plugins/docker-compose
+        mode: +x
+        
+    
+
+- name: Start docker containers
+  hosts: Docker_server
+  become: yes
+  become_user: omar
+  vars_files:
+    - project-vars
+  tasks:
+    - name: Copy docker compose
+      copy:
+        src: docker-compose-full.yaml
+        dest: /home/omar/docker-compose.yaml
+    - name: Docker Login
+      docker_login:
+        username: omar1015
+        password: "{{docker_password}}"
+    - name: Start containers from compose
+      community.docker.docker_compose_v2:
+        project_src: /home/omar
